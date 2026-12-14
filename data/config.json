@@ -1,0 +1,11 @@
+{
+  "timeLimitSec": 180,
+  "effects": {
+    "colorChange": { "enabled": true, "atSec": 60 },
+    "edgeFlash": { "enabled": true, "atSec": 10 }
+  },
+  "text": { "charsPerSec": 28 },
+  "input": { "repeatDelaySec": 0.32, "repeatEverySec": 0.07 },
+  "endMessage": { "lines": ["決めるのって、", "むずかしいから。"] },
+  "balance": { "secPerChoice": 3, "secPerChar": 0.12, "warnRatio": 0.5 }
+}

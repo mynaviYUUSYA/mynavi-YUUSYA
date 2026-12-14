@@ -1,0 +1,39 @@
+{
+  "tileSize": 20,
+  "imageDir": "assets/tiles/",
+  "secPerStep": 0.16,
+  "tiles": {
+    ".": { "name": "grass", "walk": true, "color": "#58b848" },
+    "T": { "name": "forest", "walk": false, "color": "#1f7a32" },
+    "^": { "name": "mountain", "walk": false, "color": "#9a8a5a" },
+    "~": { "name": "sea", "walk": false, "color": "#3c6fe0" },
+    "=": { "name": "bridge", "walk": true, "color": "#a0703c" },
+    "V": { "name": "village", "place": "village", "color": "#e8d8a0" },
+    "C": { "name": "castle", "place": "castle", "color": "#f0f0f0" },
+    "D": { "name": "volcano", "place": "volcano", "color": "#c03020" }
+  },
+  "hero": {
+    "name": "hero", "color": "#ffd040",
+    "frames": {
+      "DOWN":  { "stand": "hero-12", "walk": ["hero-13", "hero-14"] },
+      "UP":    { "stand": "hero-15", "walk": ["hero-16", "hero-17"] },
+      "RIGHT": { "stand": "hero-19", "walk": ["hero-18", "hero-19"] },
+      "LEFT":  { "stand": "hero-20", "walk": ["hero-20", "hero-21"] }
+    }
+  },
+  "places": {
+    "village": { "name": "始まりの村" },
+    "castle": { "name": "王様の城" },
+    "volcano": { "name": "魔王の火山" }
+  },
+  "grid": [
+    "TTT..^^^",
+    "TT...^D^",
+    "T.C....^",
+    "T...~~.^",
+    "...~~~^^",
+    ".V.~~~~~",
+    "...~~~~~",
+    "~~~~~~~~"
+  ]
+}

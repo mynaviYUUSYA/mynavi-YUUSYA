@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#00aaeb">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>勇者選人の選択</title>
+  <meta name="claude:search" content="ドット絵の携帯ゲーム機の画面で遊ぶ、制限時間3分の選択肢アドベンチャー。村・城・火山を巡り、勇者セントとしてコマンドを選んでいく。迷うほど時間が減る、レトロRPG風のミニゲーム。">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <!-- 隠しページ用のポップ体(必要な文字の分だけ自動で読み込まれる) -->
+  <link href="https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="timer" aria-label="残り時間">
+    <span class="lcd-tag">TIME</span>
+    <span class="gauge" id="gauge" role="progressbar" aria-label="残り時間" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i></i></span>
+    <span class="lcd-state" id="lcdState"></span>
+    <img class="tagline" src="assets/文字.png" alt="あなたの決断を、ナビゲーションする" width="1157" height="67" draggable="false">
+  </div>
+
+  <main class="console" aria-label="ゲーム機">
+    <div class="screen-hole" id="screenHole">
+      <div class="screen" id="screen">
+        <div class="view" id="view"><p class="loading">よみこみ中…</p></div>
+        <div class="pause-cover" aria-live="polite">
+          <p class="pause-title">PAUSE</p>
+          <p class="blink">いずれかのボタンを押して再開</p>
+        </div>
+      </div>
+    </div>
+    <img class="console-img" src="assets/console.png" alt="" draggable="false">
+    <!-- PC: マイナビのロゴの間だけ、ゲーム機の左右に一言を出す(tools/split-tagline.py で 文字.png から作る) -->
+    <img class="tagline-side left" src="assets/tagline-left.png" alt="あなたの決断を、" width="461" height="67" draggable="false">
+    <!-- マイナビのロゴの間だけ、ゲーム機の下に出す -->
+    <p class="thanks">thank you for playing!</p>
+    <img class="tagline-side right" src="assets/tagline-right.png" alt="ナビゲーションする" width="597" height="67" draggable="false">
+
+    <div class="dpad" id="dpad" aria-label="十字キー">
+      <span class="arm"></span>
+      <button data-btn="UP" aria-label="上"></button>
+      <button data-btn="DOWN" aria-label="下"></button>
+      <button data-btn="LEFT" aria-label="左"></button>
+      <button data-btn="RIGHT" aria-label="右"></button>
+    </div>
+    <button class="hit a" data-btn="A" aria-label="A(決定)"></button>
+    <button class="hit b" data-btn="B" aria-label="B(早送り)"></button>
+    <button class="hit start" data-btn="START" aria-label="START(ポーズ)"></button>
+  </main>
+
+
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

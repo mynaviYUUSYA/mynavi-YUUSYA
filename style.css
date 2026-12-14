@@ -1,0 +1,385 @@
+:root {
+  --page: #00aaeb; /* 背景色(RGB 0,170,235) */
+  --ink: #3a3544;
+  --ink-dim: #7a7388;
+  --scr-bg: #000000;
+  --scr-fg: #ffffff; /* ゲーム画面の文字と枠線 */
+  --scr-dim: #b0a6cc;
+  --scr-accent: #7fd6c2;
+  --time: var(--scr-fg);
+  --warn: #ffb347;
+  --danger: #ff5c5c;
+  --lcd-fg: #2a2733;
+  --gauge-left: #e0393e; /* ゲージ: 残り時間 */
+  --gauge-used: #1a1a1f; /* ゲージ: 減った分 */
+  --panel: #fffaf1;
+  --panel-line: #d8d0c2;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+/* スマホ: ダブルタップでの拡大をさせない(スクロールはできる) */
+html, body { touch-action: manipulation; }
+html, body { margin: 0; overflow-x: hidden; overflow-x: clip; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--page); }
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 16px;
+  padding-top: max(16px, env(safe-area-inset-top));
+  background: var(--page);
+  color: var(--ink);
+  font-family: 'DotGothic16', 'Hiragino Kaku Gothic ProN', monospace;
+  -webkit-tap-highlight-color: transparent;
+  overflow-x: hidden;
+}
+button { font: inherit; color: inherit; }
+
+/* ---------- 本体(画像) ----------
+   .console の枠 = 元画像(assets/ゲーム機.PNG)の (528,150) から 520×742 の範囲。画面の穴・ボタンの位置はこの枠内の座標(px)を % にしたもの。
+   console.png は影が切れないよう枠より大きい。その位置は tools/make-console.py が出力する値。
+   画像を差し替えたら tools/make-console.py の出力に合わせてここの数値を直す。 */
+/* ゲーム機の幅(画像の 520 単位ぶん)。タイマーも同じ値で幅をそろえる */
+body { --cw: min(560px, calc((100dvh - 150px) * 520 / 742)); }
+.console {
+  position: relative;
+  width: var(--cw);
+  /* 画像は影のぶん右側の余白が広い。画面の穴(中心 x=240.5)がページの中央に来るように右へずらす */
+  transform: translateX(calc(var(--cw) * (260 - 240.5) / 520));
+  aspect-ratio: 520 / 742;
+  flex-shrink: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.console-img {
+  position: absolute; z-index: 2; pointer-events: none; max-width: none;
+  left: calc(6 / 520 * 100%); top: calc(8 / 742 * 100%);
+  width: calc(556 / 520 * 100%); height: calc(762 / 742 * 100%);
+}
+/* 画面の穴: x 82〜399, y 84〜405(1px ずつ大きくして、縁の下にもぐらせる) */
+.screen-hole {
+  position: absolute; z-index: 1; overflow: hidden; background: var(--scr-bg);
+  left: calc(81 / 520 * 100%); top: calc(83 / 742 * 100%);
+  width: calc(319 / 520 * 100%); height: calc(323 / 742 * 100%);
+}
+/* 画面に落ちる影(乗算)。画面はベゼル(ふち)より一段奥にあるので、
+   上から光が当たると、上のふちの影が細くくっきり落ち、左右にも少し、下にはほぼ落ちない。
+   黒い画面ではほぼ見えない */
+.screen-hole::after {
+  content: ''; position: absolute; inset: 0; z-index: 10; pointer-events: none;
+  mix-blend-mode: multiply;
+  background:
+    /* 上: ふちの真下に細く濃い影 + そのすぐ下にうっすらにじみ */
+    linear-gradient(to bottom, rgba(15, 25, 50, .55), rgba(15, 25, 50, .38) 1.6%, rgba(15, 25, 50, .10) 3.2%, rgba(15, 25, 50, .04) 7%, rgba(15, 25, 50, 0) 12%),
+    /* 左右: 上よりも細く薄く */
+    linear-gradient(to right, rgba(15, 25, 50, .30), rgba(15, 25, 50, .08) 1.4%, rgba(15, 25, 50, 0) 3%, rgba(15, 25, 50, 0) 97%, rgba(15, 25, 50, .08) 98.6%, rgba(15, 25, 50, .30)),
+    /* 下: ごくわずか */
+    linear-gradient(to top, rgba(15, 25, 50, .12), rgba(15, 25, 50, 0) 1.2%);
+}
+
+/* ---------- 画面 ----------
+   中身は 336×340 の固定サイズで組み、穴の大きさに合わせて拡大縮小する(--k は main.js が設定) */
+.screen {
+  position: absolute; left: 0; top: 0;
+  width: 336px; height: 340px;
+  transform: scale(var(--k, 1)); transform-origin: 0 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--scr-bg);
+  color: var(--scr-fg);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.view { flex: 1; min-height: 0; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.loading, .err { margin: auto; text-align: center; }
+
+.msg {
+  position: relative; flex: 1 1 auto; min-height: 3em; overflow-y: auto;
+  padding: 5px 8px 10px; border: 2px solid var(--scr-fg); border-radius: 3px;
+  white-space: pre-wrap; word-break: break-all; scrollbar-width: none;
+}
+.msg::-webkit-scrollbar { display: none; }
+.msg .more { position: absolute; right: 6px; bottom: 0; animation: bob .7s steps(2) infinite; display: none; }
+.msg.wait .more { display: block; }
+.banner { text-align: center; color: var(--danger); letter-spacing: .3em; font-size: 15px; }
+
+/* 選択画面: 上に会話、真ん中にイラスト、下に選択肢。選択肢は下から上へ増え、イラストに重なっていく */
+.view.ask .msg { flex: 0 0 auto; max-height: 34%; z-index: 3; background: var(--scr-bg); }
+.stage { position: relative; flex: 1 1 auto; min-height: 0; }
+.art { position: absolute; inset: 0; /* 左右は会話の枠と同じ余白 */ display: flex; align-items: center; justify-content: center; }
+.art img { position: absolute; left: 0; top: 0; width: 100%; height: auto; z-index: 1; } /* 背景の帯の左右を会話の枠の左右に、帯の上端を会話の枠の下(+すき間)に合わせる(top は placeArt が決める) */
+.art:has(img) .art-ph { display: none; }
+.art-ph { border: 1px dashed var(--scr-dim); color: var(--scr-dim); font-size: 10px; letter-spacing: .2em; padding: 30px 40px; }
+/* 「どうする？」の枠と選択肢の枠をひとまとめにして下に置く。選択肢が増えると、2つの位置関係のまま上へ伸びる */
+.askwrap { position: absolute; left: 0; right: 0; bottom: 0; max-height: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; z-index: 2; }
+.ask-tag { flex: none; background: #000; border: 2px solid var(--scr-fg); border-radius: 3px; padding: 2px 10px; font-size: 14px; line-height: 1.4; visibility: hidden; }
+.askwrap.on .ask-tag { visibility: visible; }
+.askwrap .choicebox { align-self: stretch; flex: 0 1 auto; min-height: max(58px, var(--boxmin, 0px)); background: #000; }
+
+/* 選択肢: 増えたぶんは枠の中でスクロール */
+.choicebox { position: relative; flex: 1 1 auto; min-height: 4.5em; display: flex; border: 2px solid var(--scr-fg); border-radius: 3px; }
+.choicebox[hidden] { display: none; }
+.view:not(.ask):has(.choicebox:not([hidden])) .msg { flex: 0 0 auto; max-height: 46%; }
+.choices { list-style: none; margin: 0; padding: 3px 8px 4px; flex: 1; display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.choices::-webkit-scrollbar { display: none; }
+.choices li { position: relative; padding: 0 0 0 16px; cursor: pointer; font-size: 16px; line-height: 1.4; white-space: nowrap; }
+.choicebox.growing li { cursor: default; }
+.choices li.cur::before { content: '▶'; position: absolute; left: 0; font-size: 13px; top: 3px; animation: blink .8s steps(1) infinite; }
+.choices li.fresh { animation: fresh .6s steps(2) 1; }
+.choicebox .sc { position: absolute; right: 5px; font-size: 12px; line-height: 1; display: none; pointer-events: none; animation: bob .7s steps(2) infinite; }
+.choicebox .sc.up { top: 2px; }
+.choicebox .sc.down { bottom: 2px; }
+.choicebox.more-up .sc.up, .choicebox.more-down .sc.down { display: block; }
+
+/* フィールドマップ */
+.field { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+/* マップは画面と等倍(336px)で描く。拡大・縮小でドットが崩れないように */
+.view:has(.field) { padding: 0; }
+.field canvas { display: block; max-width: 100%; max-height: 100%; } /* 画面の縮小はなめらかに(ドットを間引かない) */
+.map-goal, .map-toast {
+  position: absolute; left: 50%; transform: translateX(-50%); margin: 0; white-space: nowrap;
+  padding: 2px 10px; background: var(--scr-bg); border: 2px solid var(--scr-fg); border-radius: 3px; font-size: 12.5px;
+}
+.map-goal { top: 4px; }
+.map-toast { bottom: 6px; }
+.map-toast[hidden], .map-goal[hidden] { display: none; }
+
+/* 最後のメッセージ */
+.final { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; text-align: center; }
+.final-msg { margin: 0; font-size: 16px; line-height: 1.6; } /* 「どうする？」の吹き出しと同じ大きさ */
+
+.tpop { position: absolute; right: 10px; top: 8px; z-index: 4; font-size: 16px; pointer-events: none; animation: pop 1.3s ease-out forwards; }
+.tpop.plus { color: var(--scr-accent); }
+.tpop.minus { color: var(--danger); }
+
+/* タイトル / リザルト */
+.title, .result { flex: 1; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; }
+.title { justify-content: center; gap: 18px; }
+.logo { font-size: 28px; line-height: 1.2; }
+/* タイトル・マイナビのロゴ画面: 背景はページと同じ水色、ロゴは1ドット=6px で拡大 */
+.screen.sky { background: var(--page); color: #000; }
+.screen.sky .view { background: transparent; }
+.logo-img { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+.screen.sky .press { margin: 0; font-size: 18px; letter-spacing: .2em; }
+.sub { margin: 2px 0 0; color: var(--scr-dim); font-size: 12.5px; }
+.press { margin: 8px 0 4px; }
+.stats { width: 100%; margin: auto 0 0; display: grid; grid-template-columns: auto 1fr; gap: 0 10px; text-align: left; font-size: 12.5px; }
+.stats dt { color: var(--scr-dim); }
+.stats dd { margin: 0; text-align: right; }
+.bar { grid-column: 1 / -1; height: 6px; border: 1px solid var(--scr-dim); margin: 1px 0 4px; }
+.bar i { display: block; height: 100%; background: var(--scr-accent); }
+
+.r-head { font-size: 22px; letter-spacing: .15em; margin: 6px 0 0; }
+.r-head.clear { color: var(--page); } /* CLEAR! はページの背景と同じ水色 */
+.r-head.timeup { color: var(--danger); }
+.r-head.bad { color: #c8101a; } /* GAME OVER は暗めの怖い赤 */
+.r-title { margin: 0 0 4px; }
+.new { color: var(--warn); font-size: 10px; animation: blink .8s steps(1) infinite; }
+.r-hes { margin: 4px 0; padding: 4px 6px; border: 2px dashed var(--scr-dim); width: 100%; }
+.r-hes b { color: var(--warn); font-weight: normal; font-size: 15px; }
+.result .stats { margin-top: 2px; }
+.result .press { margin-top: auto; }
+/* リザルト: 表記とかかった時間だけ。中央に大きく */
+.result { justify-content: center; gap: 14px; }
+.result .r-head { font-size: 34px; letter-spacing: .12em; margin: auto 0 0; }
+.r-time { margin: 0 0 auto; font-size: 26px; letter-spacing: .06em; display: flex; align-items: baseline; gap: 12px; }
+.r-time span { font-size: 14px; letter-spacing: .2em; color: var(--scr-dim); }
+.result .press { margin: 0 0 6px; }
+
+/* ポーズ */
+.pause-cover {
+  position: absolute; inset: 0; z-index: 5; display: none;
+  flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: var(--scr-bg);
+  text-align: center;
+}
+.pause-cover p { margin: 0; }
+.pause-title { font-size: 26px; letter-spacing: .3em; margin-bottom: 8px !important; }
+.screen.paused .pause-cover { display: flex; }
+.screen.paused .view { visibility: hidden; }
+
+/* ---------- 時間演出フック ---------- */
+body.fx-warn { --time: var(--warn); }
+body.fx-flash { --time: var(--danger); }
+body.fx-flash .screen::after {
+  content: ''; position: absolute; inset: 0; z-index: 4; pointer-events: none;
+  box-shadow: inset 0 0 0 4px var(--danger);
+  animation: blink .5s steps(1) infinite;
+}
+
+/* ---------- 外付けタイマー(液晶) ---------- */
+.timer {
+  /* 両端を、ゲーム画面のまわりの枠(ベゼル)の左右に合わせる(枠は x 58〜422 / 520 単位、画面の穴と同じ中心) */
+  width: calc(var(--cw) * 364 / 520);
+  flex-shrink: 0;
+  margin-bottom: 10px; /* ゲーム機との間 */
+  display: flex; align-items: center; gap: 12px;
+  color: var(--lcd-fg);
+  user-select: none; -webkit-user-select: none;
+}
+.lcd-tag { font-size: 18px; line-height: 1; letter-spacing: .12em; transition: color .4s; }
+/* ゲージ: 黒の上に、残りぶんの赤を左から敷くだけ */
+.gauge { position: relative; flex: 1; height: 10px; overflow: hidden; background: var(--gauge-used); }
+.gauge i { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--left, 1) * 100%); background: var(--gauge-left); }
+/* 残り1分: 少しだけ主張(文字も赤くし、ゲージがゆっくり明滅) */
+body.fx-warn .lcd-tag { color: var(--gauge-left); }
+body.fx-warn .gauge i { animation: gauge-pulse 1.2s ease-in-out infinite; }
+@keyframes gauge-pulse { 50% { filter: brightness(1.35); } }
+.lcd-state { display: none; } /* PAUSE などの表示は出さない */
+
+/* ---------- エンディング中のタイマー欄 ----------
+   「どうする？」からタイトルに戻るまで(body.ending)はタイマーを隠す(場所は空けたままなので、ゲーム機は動かない)。
+   マイナビのロゴの間(body.logo-on)だけ、同じ場所に一言を出す */
+.timer { position: relative; }
+body.ending .timer > :not(.tagline) { visibility: hidden; }
+.tagline {
+  display: none;
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: 100%; height: auto; max-width: none; /* 文字の画像(assets/文字.png)を、タイマーと同じ幅にする */
+  pointer-events: none; user-select: none;
+}
+/* フェードイン。始まる時間(--tagline-delay)は JS が切り替えの長さから決める。かかる時間はここの .3s */
+body.logo-on .tagline { display: block; animation: tagline-in .3s ease-out var(--tagline-delay, .5s) both; }
+@keyframes tagline-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* PC: 「あなたの決断を」をゲーム機の左、「ナビゲーションする」を右に。高さは画面の真ん中(画面の穴の中心 y = 244.5 / 742)。
+   文字の大きさは上の 1 行のときと同じ(元画像 1157px 幅 → タイマー幅)。ゲーム機からの間は --tagline-gap */
+.tagline-side {
+  --tagline-gap: calc(var(--cw) * 40 / 520);
+  display: none;
+  position: absolute; z-index: 3; top: calc(244.5 / 742 * 100%); transform: translateY(-50%);
+  height: auto; max-width: none; pointer-events: none; user-select: none;
+}
+/* 本体のふちは .console の枠の x 27〜454(520 単位。枠の右側は影のぶん広い) */
+.tagline-side.left  { right: calc(100% - 27 / 520 * 100% + var(--tagline-gap)); width: calc(var(--cw) * 364 / 520 * 461 / 1157); }
+.tagline-side.right { left:  calc(454 / 520 * 100% + var(--tagline-gap)); width: calc(var(--cw) * 364 / 520 * 597 / 1157); }
+body.logo-on.tagline-split .tagline-side { display: block; animation: tagline-in .3s ease-out var(--tagline-delay, .5s) both; }
+body.logo-on.tagline-split .tagline { display: none; }
+
+/* マイナビのロゴの間だけ、ゲーム機の下(画面の真ん中の真下)に「thank you for playing!」。文は index.html */
+.thanks {
+  display: none;
+  position: absolute; z-index: 3; top: calc(676 / 742 * 100% + var(--cw) * 18 / 520); left: calc(240.5 / 520 * 100%); /* 本体の下のふち(y 676 / 742)から少し下 */ transform: translateX(-50%);
+  margin: 0; white-space: nowrap; pointer-events: none;
+  font-family: 'DotGothic16', monospace; font-size: 15px; letter-spacing: .08em; color: var(--lcd-fg);
+}
+body.logo-on .thanks { display: block; animation: tagline-in .3s ease-out var(--tagline-delay, .5s) both; }
+.lcd-state.blink { animation: blink 1s steps(1) infinite; }
+
+/* ---------- ボタン(画像の上に重ねる透明な当たり判定) ---------- */
+.hit { position: absolute; z-index: 3; padding: 0; border: 0; background: transparent; cursor: pointer; border-radius: 50%; touch-action: none; }
+.hit::after { content: ''; position: absolute; inset: 14%; border-radius: inherit; }
+.hit.pressed::after { background: rgba(0,0,0,.22); }
+/* A(上の丸): 中心 373,515 / B(下の丸): 中心 373,591 / 直径 約60 → 押しやすいよう 84 に */
+.hit.a, .hit.b { width: calc(84 / 520 * 100%); aspect-ratio: 1; left: calc((373 - 42) / 520 * 100%); }
+.hit.a { top: calc((515 - 42) / 742 * 100%); }
+.hit.b { top: calc((591 - 42) / 742 * 100%); }
+/* START(下の細いボタン): 231〜287, 619〜636 */
+.hit.start { left: calc(221 / 520 * 100%); top: calc(607 / 742 * 100%); width: calc(76 / 520 * 100%); height: calc(41 / 742 * 100%); border-radius: 12px; }
+.hit.start::after { inset: 28% 12%; }
+/* 十字キー: 68〜196, 483〜609。押した位置で方向を決める(すべらせて方向を変えられる) */
+.dpad { position: absolute; z-index: 3; touch-action: none; cursor: pointer;
+  left: calc(56 / 520 * 100%); top: calc(471 / 742 * 100%); width: calc(152 / 520 * 100%); aspect-ratio: 1; }
+.dpad .arm { position: absolute; width: 28%; height: 28%; border-radius: 3px; display: none; background: rgba(0,0,0,.25); }
+.dpad[data-dir] .arm { display: block; }
+.dpad[data-dir=UP] .arm { left: 36%; top: 8%; }
+.dpad[data-dir=DOWN] .arm { left: 36%; top: 64%; }
+.dpad[data-dir=LEFT] .arm { left: 8%; top: 36%; }
+.dpad[data-dir=RIGHT] .arm { left: 64%; top: 36%; }
+.dpad button { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.hit:focus-visible, .dpad button:focus-visible { outline: 2px solid var(--scr-accent); outline-offset: 2px; }
+
+
+
+@keyframes blink { 50% { opacity: 0; } }
+@keyframes fresh { 50% { color: var(--scr-accent); } }
+@keyframes fadein { from { opacity: 0; } }
+@keyframes bob { 50% { transform: translateY(2px); } }
+@keyframes pop { 0% { opacity: 0; transform: translateY(6px); } 15% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-18px); } }
+.blink { animation: blink 1s steps(1) infinite; }
+
+/* スマホ: ゲーム機を横幅より少し大きくして、画面を大きく見せる(本体の左右は見切れる) */
+@media (max-width: 520px) {
+  /* ページはスクロールさせない(なぞってもタイマーが上に逃げないように) */
+  /* body を画面に固定すると、はみ出した影は切れずに描かれ、ページはスクロールしない */
+  html { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body { position: fixed; inset: 0; overflow: visible; }
+  body { justify-content: flex-start; padding: 10px 0 0; padding-top: max(10px, env(safe-area-inset-top)); gap: 4px; }
+  .timer { margin-bottom: 18px; max-width: 100vw; }
+  /* 横幅の 1.42 倍(左右は見切れる)。ただし START が画面下に隠れない大きさまで */
+  body { --cw: min(calc(100vw * 1.42), calc((100svh - 126px) * 0.815)); }
+  .console { margin-top: calc(var(--cw) * -24 / 520); }
+  .tagline { width: 80%; } /* 「あなたの決断を、ナビゲーションする」はスマホでは少し小さく */
+  /* 「どうする？」が出たら(body.zoom-out)、文が変わっている間に、ゆっくり少しだけ引きにする(画面の真ん中を中心に縮める)。
+     倍率(.88)と時間(5.5s)はこの下の行で変える。タイトルに戻ると元に戻る */
+  .console { transform-origin: 46.25% 32.95%; transition: scale .6s ease-out; }
+  body.zoom-out .console { scale: .88; transition: scale 5.5s cubic-bezier(.45, 0, .25, 1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.fx-flash .screen::after { animation: none; }
+}
+
+
+/* ===== 画面の発光(ここから) — やめるときはこのブロックごと消す ===== */
+/* 液晶のバックライトのむら。
+   ・下ふちに光源(LED)があり、そこから導光板で全体に広げる作り(エッジライト)を想定
+     → 下側ほどわずかに明るく、上はベゼルの影もあって少し暗い
+   ・中央はやや明るく、四隅に向かって落ちる
+   ・色は青すぎない、ほんの少し冷たい白(白色LEDの色) */
+.screen-hole::before {
+  content: ''; position: absolute; inset: 0; z-index: 9; pointer-events: none;
+  mix-blend-mode: screen;
+  background:
+    radial-gradient(ellipse 85% 75% at 50% 58%, rgba(214, 226, 240, .13), rgba(214, 226, 240, .06) 50%, rgba(214, 226, 240, 0) 88%),
+    linear-gradient(to top, rgba(214, 226, 240, .07), rgba(214, 226, 240, .02) 12%, rgba(214, 226, 240, 0) 30%);
+}
+/* ===== 画面の発光(ここまで) ===== */
+
+/* ゲーム開始の切り替え(時計回りにドットで埋まる) */
+.wipe { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 8; pointer-events: none; image-rendering: pixelated; }
+
+/* 隠しページ: 黒地に虹色のポップ体を縦書きで大きく */
+.secret { flex: 1; display: flex; align-items: center; justify-content: center; margin: -8px; overflow: hidden; background: #000; }
+.secret-text {
+  margin: 0; writing-mode: vertical-rl; text-orientation: upright;
+  font-family: 'Mochiy Pop One', 'Hiragino Maru Gothic ProN', sans-serif; font-weight: 400;
+  font-size: 40px; line-height: 1.3; letter-spacing: .12em; color: #e8141c;
+}
+/* 文字を虹色に(上から下へ 赤→橙→黄→緑→水→青→紫)。各列に同じ虹をかける */
+.secret-text span {
+  background: linear-gradient(to bottom, #ff2a2a, #ff8c1a, #ffe11a, #3ddc4a, #1ac8ff, #3a5bff, #b03aff);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+}
+.secret-text span { display: block; }
+
+/* 隠しページの間だけ、ゲーム機の後ろ(ページの背景)を虹色ギラギラに */
+body.secret-on { background: transparent; } /* 下の虹が見えるように */
+body.secret-on::before, body.secret-on::after { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+body.secret-on::before { /* 虹の帯。色がぐるぐる変わり続ける */
+  background: repeating-linear-gradient(120deg, #ff2a2a 0, #ff8c1a 60px, #ffe11a 120px, #3ddc4a 180px, #1ac8ff 240px, #3a5bff 300px, #b03aff 360px, #ff2a2a 420px);
+  animation: secret-flow 1.2s linear infinite;
+}
+body.secret-on::after { /* キラキラ: 白い光の粒がチカチカまたたく */
+  background:
+    radial-gradient(circle, #fff 0 3px, rgba(255,255,255,.6) 4px, transparent 6px) 0 0 / 70px 70px,
+    radial-gradient(circle, #fff 0 2px, transparent 4px) 35px 23px / 46px 46px;
+  animation: secret-twinkle .5s steps(2) infinite;
+}
+@keyframes secret-flow { from { filter: hue-rotate(0deg); } to { filter: hue-rotate(360deg); } }
+@keyframes secret-twinkle { 50% { opacity: .15; } }
+
+/* 迷いのアニメーション: 黒い画面に「どうする？」と同じ形の枠。左端の位置は固定で、幅は文に合わせて変わる */
+.worry { position: relative; flex: 1; margin: -8px; background: #000; overflow: hidden; }
+.worry-tag {
+  position: absolute; left: 50%; top: 50%; /* 最初の位置。JS で左端を固定し直す */
+  background: #000; color: var(--scr-fg); border: 2px solid var(--scr-fg); border-radius: 3px;
+  padding: 4px 10px; font-size: 16px; line-height: 1.4; white-space: pre-line; /* 文の中の \n で改行する */
+}
