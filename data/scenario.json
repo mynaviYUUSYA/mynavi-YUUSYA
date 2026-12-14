@@ -1,5 +1,5 @@
 {
-  "title": "勇者選人の選択",
+  "title": "どうする？本当に",
   "start": "intro1",
   "defaultTimeUp": "timeup_generic",
   "scenes": {
