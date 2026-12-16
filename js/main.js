@@ -248,7 +248,6 @@ function startGame() {
     timeLeft: dbg.startTime ?? config.timeLimitSec, timeUsed: 0,
     flags: new Set(), over: false, timedOut: false, newEnding: false, newBest: false,
     hesTotal: 0, hesByPlace: {}, placesDone: new Set(), say: null,
-    allTop: true, // 隠しコマンド: 最初から最後まで「いちばん上の選択肢」だけを選んでいるか
   });
   rec.playCount++;
   saveRecords();
@@ -384,18 +383,17 @@ function toResult() {
 
 // ---------------------------------------------------------------- 隠しページ
 /**
- * 隠しコマンド: タイトルから一度もカーソルを動かさず(上にも下にも)、いちばん上の選択肢だけを選び、
- * マップで一度も下へ動かさずにクリアしたとき、
- * リザルトの代わりに出す。A でいつも通りメッセージへ進む。
+ * 隠しページ: クリアまでの時間が SECRET.maxSec 秒以内のとき、リザルトの代わりに出す。A でいつも通りメッセージへ進む。
  * やめるときは SECRET.enabled を false にする。
  */
 const SECRET = {
   enabled: true,
+  maxSec: 15, // この秒数以内にクリアしたら出る(最短はおよそ 13〜14 秒)
   lines: ['決断が早くて', 'かっこいい♡'], // 1行 = 縦書きの1列(右から順に並ぶ)
 };
 function isSecretClear() {
   const n = node();
-  return SECRET.enabled && g.allTop && !g.timedOut && n.ending?.type === 'clear';
+  return SECRET.enabled && !g.timedOut && n.ending?.type === 'clear' && g.timeUsed <= SECRET.maxSec;
 }
 function toSecret() {
   g.state = 'result'; // A を押したら、リザルトと同じくメッセージへ
@@ -647,8 +645,12 @@ function refreshVisible(force) {
   const ui = g.ui;
   const n = node();
   const c = ctx();
-  // シナリオに書いた順に並べる(最初は はい・いいえ など grow.show 個、そのあとに増えていく)
-  const vis = (n.choices || []).filter((ch, i) => E.growAt(n, i) <= ui.hes && E.checkCond(ch.if, c));
+  // 最初の grow.show 個(はい・いいえ など)のうち最後の 1 つ(いいえ)を一番下に置き、増える選択肢はその上に足していく
+  // 例: はい / いいえ → はい / 増えた… / いいえ
+  const list = n.choices || [];
+  const show = Math.min(list.length, n.grow ? (n.grow.show ?? 2) : list.length);
+  const order = show > 0 && n.grow ? [...list.slice(0, show - 1), ...list.slice(show), list[show - 1]] : list;
+  const vis = order.filter((ch) => E.growAt(n, list.indexOf(ch)) <= ui.hes && E.checkCond(ch.if, c));
   // 全部出そろうまでは選べない(カーソルも出さない)
   const ready = ui.hes >= E.growDone(n);
   const same = vis.length === ui.visible.length && vis.every((v, i) => v === ui.visible[i]);
@@ -657,11 +659,11 @@ function refreshVisible(force) {
   ui.visible = vis;
   ui.ready = ready;
   if (!ready) ui.cursor = null;
-  else if (!vis.includes(ui.cursor)) ui.cursor = vis[0] || null;
+  else if (!vis.includes(ui.cursor)) ui.cursor = vis.at(-1) || null; // 出そろったらカーソルは一番下から
   renderChoices();
   const ul = el.view.querySelector('.choices');
   if (ul && !ready) { ul.scrollTop = ul.scrollHeight; updateScrollMarks(); } // 増えていく様子を見せる
-  if (ul && becameReady) { ul.scrollTop = 0; updateScrollMarks(); }
+  if (ul && becameReady) { ul.scrollTop = ul.scrollHeight; updateScrollMarks(); } // 一番下(カーソルの位置)を見せる
   el.view.querySelector('.choicebox')?.classList.toggle('growing', !ready);
 }
 
@@ -706,14 +708,21 @@ function updateScrollMarks() {
 }
 
 // 選択肢は1列。上下で前後へ
-const CURSOR_STEP = { UP: -1, DOWN: 1 };
+/** 方向キーでカーソルが動く数。← → は少し飛ばして動く(JUMP 個ずつ) */
+const CURSOR_JUMP = 3;
+const CURSOR_STEP = { UP: -1, DOWN: 1, LEFT: -CURSOR_JUMP, RIGHT: CURSOR_JUMP };
 
-function moveCursor(d) {
+/**
+ * カーソルを d 個動かす。端を越えるときは端で止まり、すでに端にいるときは反対側の端へ回り込む
+ * (押しっぱなしの連続移動では回り込まない: wrap = false)
+ */
+function moveCursor(d, wrap = true) {
   const ui = g.ui;
   if (!ui.ready || !ui.visible.length) return;
-  g.allTop = false; // 隠しコマンド: カーソルを動かした(迷った)ら対象外
+  const last = ui.visible.length - 1;
   const i = Math.max(0, ui.visible.indexOf(ui.cursor));
-  const j = Math.min(ui.visible.length - 1, Math.max(0, i + d));
+  let j = Math.min(last, Math.max(0, i + d));
+  if (wrap && j === i) j = d > 0 ? 0 : last; // 一番下で下 → 一番上 / 一番上で上 → 一番下
   if (j === i) return;
   ui.cursor = ui.visible[j];
   renderChoices();
@@ -728,14 +737,13 @@ function repeatCursor(dt) {
   hold.rep += dt;
   while (hold.rep >= config.input.repeatEverySec) {
     hold.rep -= config.input.repeatEverySec;
-    moveCursor(CURSOR_STEP[dir]);
+    moveCursor(CURSOR_STEP[dir], false);
   }
 }
 
 function select(ch) {
   if (g.ui.phase !== 'choices' || !g.ui.ready || !ch) return;
   g.ui.phase = 'done';
-  if (ch !== node().choices?.[0]) g.allTop = false;
   E.asList(ch.set).forEach((f) => g.flags.add(f));
   E.asList(ch.unset).forEach((f) => g.flags.delete(f));
   g.say = ch.say ? E.interpolate(ch.say, ctx()) : null;
@@ -763,7 +771,6 @@ function enterMap(m) {
 function tryStep(dir, fromHold = false) {
   const ui = g.ui;
   if (ui.phase !== 'map' || ui.wipe) return;
-  if (dir === 'DOWN') g.allTop = false; // 隠しコマンド: マップで一度でも下へ動こうとしたら対象外
   if (ui.t < 1) { // 歩いている途中に押された分は、着いてから順に進む(2歩まで覚える)
     if (!fromHold && (ui.queue ||= []).length < 2) ui.queue.push(dir);
     return;

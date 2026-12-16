@@ -131,7 +131,6 @@ body { --cw: min(560px, calc((100dvh - 150px) * 520 / 742)); }
 .choices li { position: relative; padding: 0 0 0 16px; cursor: pointer; font-size: 16px; line-height: 1.4; white-space: nowrap; }
 .choicebox.growing li { cursor: default; }
 .choices li.cur::before { content: '▶'; position: absolute; left: 0; font-size: 13px; top: 3px; animation: blink .8s steps(1) infinite; }
-.choices li.fresh { animation: fresh .6s steps(2) 1; }
 .choicebox .sc { position: absolute; right: 5px; font-size: 12px; line-height: 1; display: none; pointer-events: none; animation: bob .7s steps(2) infinite; }
 .choicebox .sc.up { top: 2px; }
 .choicebox .sc.down { bottom: 2px; }
@@ -298,7 +297,6 @@ body.logo-on .thanks { display: block; animation: tagline-in .3s ease-out var(--
 
 
 @keyframes blink { 50% { opacity: 0; } }
-@keyframes fresh { 50% { color: var(--scr-accent); } }
 @keyframes fadein { from { opacity: 0; } }
 @keyframes bob { 50% { transform: translateY(2px); } }
 @keyframes pop { 0% { opacity: 0; transform: translateY(6px); } 15% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-18px); } }
